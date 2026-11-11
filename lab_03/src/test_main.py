@@ -34,16 +34,16 @@ class StationaryTests(unittest.TestCase):
     def test_absorbing_state(self):
         result = solve([[0, 2], [0, 0]])
         self.assertEqual(result.probabilities, (0, 1))
-        self.assertEqual(result.holding_times, (F(1, 2), None))
+        self.assertEqual(result.holding_times, (F(0), None))
 
     def test_holding_times(self):
-        self.assertEqual(solve(example(2)).holding_times, (F(1, 2), F(1, 3)))
+        self.assertEqual(solve(example(2)).holding_times, (F(3, 10), F(2, 15)))
         self.assertEqual(solve(example(5)).holding_times,
-                         (F(1, 2), F(1, 3), F(1, 4), F(1, 5), F(1, 4)))
-        self.assertEqual(solve(example(10)).holding_times, tuple(F(1, i) for i in range(1, 11)))
+                         (F(1, 14), F(2, 21), F(1, 14), F(4, 105), F(1, 42)))
+        self.assertEqual(solve(example(10)).holding_times, tuple(F(1, i * i) / sum(F(1, k) for k in range(1, 11)) for i in range(1, 11)))
         # Суммируются все исходящие стрелки; суммы столбцов здесь другие.
         self.assertEqual(solve([[0, 2, 3], [7, 0, 0], [11, 0, 0]]).holding_times,
-                         (F(1, 5), F(1, 7), F(1, 11)))
+                         (F(77, 600), F(11, 420), F(7, 440)))
 
     def test_multiple_closed_classes(self):
         for rates in ([[0, 0], [0, 0]], [[0, 1, 1], [0, 0, 0], [0, 0, 0]]):

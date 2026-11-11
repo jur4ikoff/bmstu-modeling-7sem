@@ -104,7 +104,7 @@ def solve(values: list[list[object]]) -> Result:
         raise ArithmeticError('Нарушены условия вероятностного распределения.')
     if any(sum(p[j] * q[j][i] for j in range(n)) != 0 for i in range(n)):
         raise ArithmeticError('Не выполнены уравнения стационарного баланса.')
-    holding_times = tuple(Fraction(1) / sum(row) if sum(row) else None for row in rates)
+    holding_times = tuple(probability / sum(row) if sum(row) else None for probability, row in zip(p, rates))
     return Result(tuple(p), holding_times, len(classes) == 1, closed[0])
 
 
@@ -142,7 +142,7 @@ def print_result(result: Result) -> None:
     for i, (p, time) in enumerate(zip(result.probabilities, result.holding_times), 1):
         print(f'S{i:<8} | {decimal(p):>15} | {decimal(time):>17} | {exact_time(time)}')
     # print('Сумма вероятностей = 1; стационарный баланс проверен точно.')
-    # print('t_i = 1 / Σ(j ≠ i) λ_ij — среднее время одного пребывания в состоянии.')
+    # print('t_i = p_i / Σ(j ≠ i) λ_ij.')
     # print('Время измеряется в единицах, обратных единицам интенсивности; без выходов t_i = ∞.')
 
 
@@ -248,7 +248,7 @@ def gui() -> None:
         for i, (p, time) in enumerate(zip(result.probabilities, result.holding_times), 1):
             output.insert('', 'end', values=(f'S{i}', decimal(p), decimal(time))) # exact_time(time)
         # text = ('Сумма p_i равна 1. Баланс проверен точно. '
-        #         't_i = 1 / Σ(j ≠ i) λ_ij — среднее время одного пребывания. '
+        #         't_i = p_i / Σ(j ≠ i) λ_ij. '
         #         'При интенсивностях в 1/с время получается в секундах. Без выходов t_i = ∞.')
         text = ''
         if not result.strongly_connected:
