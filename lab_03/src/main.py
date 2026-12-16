@@ -127,7 +127,7 @@ def example(n: int) -> list[list[int]]:
 
 
 def decimal(value: Fraction | None) -> str:
-    return '∞' if value is None else f'{float(value):.3f}'
+    return '∞' if value is None else f'{float(value):.6f}'
 
 
 def exact_time(value: Fraction | None) -> str:

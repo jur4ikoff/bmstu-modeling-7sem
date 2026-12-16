@@ -1,0 +1,113 @@
+* Single-server FIFO with feedback. UseStep: 0 = event, 1 = fixed step.
+ArrMin      EQU       0.8
+ArrMax      EQU       1.2
+Shape       EQU       3
+Rate        EQU       6
+Feedback    EQU       0.5
+Horizon     EQU       200
+Capacity    EQU       8
+StepSize    EQU       0.02
+UseStep     EQU       0
+
+* The source advances along the original arrival sequence in both modes.
+            GENERATE  0,,,1,1
+            OPEN      "measurements.csv"
+NextArrival ADVANCE   (Uniform(1,ArrMin,ArrMax))
+            TEST LE   AC1,Horizon,StopSource
+            ASSIGN    First,AC1
+            SPLIT     1,Incoming
+            TRANSFER  ,NextArrival
+StopSource  TERMINATE
+
+* In step mode, detect an arrival at the next boundary (at most Horizon).
+Incoming    ASSIGN    Enqueued,P$First
+            TEST E    UseStep,1,AdmitNew
+            ASSIGN    Tick,(INT(AC1/StepSize))
+            ASSIGN    Boundary,(P$Tick#StepSize)
+            TEST L    P$Boundary,AC1,LimitArrival
+            ASSIGN    Boundary,((P$Tick+1)#StepSize)
+LimitArrival TEST G   P$Boundary,Horizon,DelayArrival
+            ASSIGN    Boundary,Horizon
+DelayArrival ADVANCE  (P$Boundary-AC1)
+AdmitNew    SAVEVALUE Generated+,1
+            TEST E    F$Machine,0,TryNew
+            TRANSFER  ,StartService
+TryNew      TEST GE   Capacity,0,WaitNew
+            TEST L    Q$Waiting,Capacity,LostNew
+WaitNew     QUEUE     Waiting
+            WRITE     (PolyCatenate("queue,",AC1,",",Q$Waiting))
+            PRIORITY  2
+            LINK      WaitingChain,FIFO
+LostNew     SAVEVALUE LostNewCount+,1
+            TERMINATE
+
+* Only transactions removed from the waiting chain pass through Take.
+Take        DEPART    Waiting
+            WRITE     (PolyCatenate("queue,",AC1,",",Q$Waiting))
+StartService SEIZE    Machine
+            PRIORITY  2
+            SAVEVALUE Started+,1
+            SAVEVALUE BusySince,AC1
+            ASSIGN    WaitTime,(AC1-P$Enqueued)
+            SAVEVALUE TotalWait+,P$WaitTime
+            TEST G    P$WaitTime,X$MaxWait,DrawService
+            SAVEVALUE MaxWait,P$WaitTime
+DrawService ASSIGN    Finish,(AC1+Gamma(2,0,1/Rate,Shape))
+            TEST E    UseStep,1,Serve
+            TEST LE   P$Finish,Horizon,Serve
+            ASSIGN    Tick,(INT(P$Finish/StepSize))
+            ASSIGN    Boundary,(P$Tick#StepSize)
+            TEST L    P$Boundary,P$Finish,SetFinish
+            ASSIGN    Boundary,((P$Tick+1)#StepSize)
+SetFinish   TEST G    P$Boundary,Horizon,UseBoundary
+            ASSIGN    Boundary,Horizon
+UseBoundary ASSIGN    Finish,P$Boundary
+Serve       ADVANCE   (P$Finish-AC1)
+            SAVEVALUE Completed+,1
+            SAVEVALUE BusyTotal+,(AC1-X$BusySince)
+            RELEASE   Machine
+            TEST L    (Uniform(3,0,1)),Feedback,ExitSystem
+
+* Admit the return before dispatch. QUEUE sees the temporary peak.
+            SAVEVALUE ReturnAttempts+,1
+            ASSIGN    Enqueued,AC1
+            TEST E    Q$Waiting,0,TryReturn
+            SAVEVALUE Returned+,1
+            TRANSFER  ,StartService
+TryReturn   TEST GE   Capacity,0,WaitReturn
+            TEST L    Q$Waiting,Capacity,LostReturn
+WaitReturn  SAVEVALUE Returned+,1
+            QUEUE     Waiting
+            WRITE     (PolyCatenate("queue,",AC1,",",Q$Waiting))
+            UNLINK    WaitingChain,Take,1
+            LINK      WaitingChain,FIFO
+LostReturn  SAVEVALUE LostReturnCount+,1
+            TRANSFER  ,Dispatch
+ExitSystem  SAVEVALUE Departed+,1
+            SAVEVALUE TotalSystem+,(AC1-P$First)
+Dispatch    UNLINK    WaitingChain,Take,1
+            TERMINATE
+
+* Priority 0 stops only after arrivals and completions at Horizon.
+            GENERATE  Horizon,,,1,0
+            SAVEVALUE BusyTotal+,((AC1-X$BusySince)#F$Machine)
+            WRITE     (PolyCatenate("counts,",X$Generated,",",X$LostNewCount,",",X$LostReturnCount,",",X$Started,",",X$Completed,",",X$ReturnAttempts,",",X$Returned,",",X$Departed))
+            WRITE     (PolyCatenate("stats,",AC1,",",Q$Waiting,",",F$Machine,",",QM$Waiting,",",QA$Waiting,",",X$TotalWait,",",X$MaxWait,",",X$TotalSystem,",",X$BusyTotal))
+            CLOSE
+            TERMINATE 1
+
+            INITIAL   X$Generated,0
+            INITIAL   X$LostNewCount,0
+            INITIAL   X$LostReturnCount,0
+            INITIAL   X$Started,0
+            INITIAL   X$Completed,0
+            INITIAL   X$ReturnAttempts,0
+            INITIAL   X$Returned,0
+            INITIAL   X$Departed,0
+            INITIAL   X$TotalWait,0
+            INITIAL   X$MaxWait,0
+            INITIAL   X$TotalSystem,0
+            INITIAL   X$BusyTotal,0
+            INITIAL   X$BusySince,0
+            RMULT     42,43,44
+            START     1
