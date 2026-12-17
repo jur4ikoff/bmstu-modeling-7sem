@@ -5,6 +5,7 @@
 
             GENERATE  (Uniform(1,8,12))
             SAVEVALUE Arrivals+,1
+            SAVEVALUE RefusalProbability,(X$RefusedCount/X$Arrivals)
             TEST E    F$Operator1,0,TryOp2
             SEIZE     Operator1
             ADVANCE   (Uniform(2,15,25))
@@ -24,6 +25,7 @@ TryOp3      TEST E    F$Operator3,0,Refused
             TRANSFER  ,Computer2Queue
 
 Refused     SAVEVALUE RefusedCount+,1
+            SAVEVALUE RefusalProbability,(X$RefusedCount/X$Arrivals)
             TERMINATE
 
 Computer1Queue QUEUE  Buffer1
@@ -42,5 +44,6 @@ Computer2Queue QUEUE  Buffer2
 
             INITIAL   X$Arrivals,0
             INITIAL   X$RefusedCount,0
+            INITIAL   X$RefusalProbability,0
             RMULT     42,43,44,45
             START     300
